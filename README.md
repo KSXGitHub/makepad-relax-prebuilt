@@ -131,9 +131,12 @@ Everything the build consumes is pinned. The Relax source is the commit
 `rust-toolchain.toml` names. Upstream commits no `Cargo.lock`, so the build
 generates one offline and stops if any package in it comes from a registry or a
 git repository rather than from the source tree, because such a package would be
-resolved against whatever the registry held on the day. Every timestamp in the
-archive is the upstream commit date rather than the time of the build, and the
-archive is written with its entries sorted and its ownership dropped.
+resolved against whatever the registry held on the day. rustc gets no flags
+beyond what cargo's release profile gives it, whatever `RUSTFLAGS` or a cargo
+configuration file in your home directory says, because Relax hashes the flags
+it was compiled with into the binary. Every timestamp in the archive is the
+upstream commit date rather than the time of the build, and the archive is
+written with its entries sorted and its ownership dropped.
 
 The build directory is part of the build rather than a matter of taste, because
 `relax` compiles in the path of the checkout it was built from as the last

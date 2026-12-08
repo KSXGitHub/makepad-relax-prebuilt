@@ -1,13 +1,12 @@
 """What the Rust half of the build has to work out before cargo runs.
 
-The host triple, the lock file check and the `--remap-path-prefix` flags are
+The host triple, the lock file check and the environment cargo runs in are
 decisions about what the published binary contains, so they sit here rather than
 in a command, where a test can reach them.
 """
 
 from __future__ import annotations
 
-import os
 import subprocess
 import tomllib
 from pathlib import Path
@@ -21,17 +20,6 @@ PACKAGE = "relax-runner"
 
 BINARY = "relax"
 """The binary `PACKAGE` builds, which is the only program a release ships."""
-
-REMAPPED_TO = {
-    "source": "/build/relax",
-    "cargo home": "/build/cargo",
-    "rustup home": "/build/rustup",
-}
-"""Where each real directory is made to look like it was, so that two machines
-with different home directories produce the same bytes. The rustup home is here
-because the standard library's sources sit under the toolchain, and a panic
-location inside them would otherwise name the home directory of whoever built
-the binary."""
 
 
 class LockError(Exception):
@@ -68,16 +56,24 @@ def external_packages(lock: str) -> list[str]:
     )
 
 
-def _home(variable: str, fallback: str) -> Path:
-    configured = os.environ.get(variable)
-    return Path(configured) if configured else Path.home() / fallback
+def build_environment(source_date_epoch: int, target_directory: Path) -> dict[str, str]:
+    """What cargo's environment holds while it builds `relax`, over the caller's.
 
+    Relax's build scripts hash `CARGO_ENCODED_RUSTFLAGS` into a source stamp
+    that the binary carries, so every flag cargo gives rustc is part of the
+    published bytes. An empty `CARGO_ENCODED_RUSTFLAGS` makes cargo give none,
+    and outranks `RUSTFLAGS` and the `rustflags` of every cargo configuration
+    file, the one in the builder's home directory included. A
+    `--remap-path-prefix` flag spells out the directory it remaps, so two
+    machines with different home directories would hash different flags.
 
-def remap_flags(source: Path) -> str:
-    """The `--remap-path-prefix` flags the Rust build runs with."""
-    real = {
-        "source": source,
-        "cargo home": _home("CARGO_HOME", ".cargo"),
-        "rustup home": _home("RUSTUP_HOME", ".rustup"),
+    `CARGO_INCREMENTAL=0` overrides the `incremental = true` of upstream's
+    release profile, so a build reuses nothing an earlier one left in the
+    target directory.
+    """
+    return {
+        "SOURCE_DATE_EPOCH": str(source_date_epoch),
+        "CARGO_INCREMENTAL": "0",
+        "CARGO_TARGET_DIR": str(target_directory),
+        "CARGO_ENCODED_RUSTFLAGS": "",
     }
-    return " ".join(f"--remap-path-prefix={real[name]}={fixed}" for name, fixed in REMAPPED_TO.items())

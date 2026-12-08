@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from lib import rust_build
 from lib.rust_build import LockError
@@ -64,21 +62,18 @@ class ExternalPackages(unittest.TestCase):
             rust_build.external_packages('package = ["relax-base"]\n')
 
 
-class RemapFlags(unittest.TestCase):
-    def test_remaps_the_source_the_cargo_home_and_the_rustup_home(self) -> None:
-        with mock.patch.dict(os.environ, {"CARGO_HOME": "/ch", "RUSTUP_HOME": "/rh"}):
-            flags = rust_build.remap_flags(Path("/src"))
-        self.assertEqual(
-            flags.split(),
-            [
-                "--remap-path-prefix=/src=/build/relax",
-                "--remap-path-prefix=/ch=/build/cargo",
-                "--remap-path-prefix=/rh=/build/rustup",
-            ],
-        )
+class BuildEnvironment(unittest.TestCase):
+    def test_gives_rustc_no_flags_whatever_the_caller_or_a_cargo_configuration_sets(self) -> None:
+        environment = rust_build.build_environment(1796180159, Path("/target"))
+        self.assertEqual(environment["CARGO_ENCODED_RUSTFLAGS"], "")
+        self.assertNotIn("RUSTFLAGS", environment)
 
-    def test_falls_back_to_the_directories_under_the_home(self) -> None:
-        with mock.patch.dict(os.environ, {}, clear=True):
-            flags = rust_build.remap_flags(Path("/src"))
-        self.assertIn(f"--remap-path-prefix={Path.home() / '.cargo'}=/build/cargo", flags)
-        self.assertIn(f"--remap-path-prefix={Path.home() / '.rustup'}=/build/rustup", flags)
+    def test_names_no_directory_but_the_target_directory(self) -> None:
+        environment = rust_build.build_environment(1796180159, Path("/target"))
+        self.assertEqual(environment.pop("CARGO_TARGET_DIR"), "/target")
+        self.assertEqual([value for value in environment.values() if "/" in value], [])
+
+    def test_dates_the_build_and_turns_incremental_compilation_off(self) -> None:
+        environment = rust_build.build_environment(1796180159, Path("/target"))
+        self.assertEqual(environment["SOURCE_DATE_EPOCH"], "1796180159")
+        self.assertEqual(environment["CARGO_INCREMENTAL"], "0")

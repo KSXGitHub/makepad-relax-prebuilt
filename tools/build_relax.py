@@ -4,8 +4,8 @@
 Everything that decides the bytes is pinned: the source is one upstream commit,
 the toolchain is the channel `rust-toolchain.toml` names, and the lock file is
 generated offline from path dependencies alone. The build runs in a fixed
-directory with paths remapped and `SOURCE_DATE_EPOCH` set to the commit date,
-so repeating it produces the same bytes.
+directory, gives rustc no flags of its own and sets `SOURCE_DATE_EPOCH` to the
+commit date, so repeating it produces the same bytes.
 
 The binary is shipped as cargo's release profile leaves it, symbol table
 included, because Relax reads its own symbols at run time.
@@ -52,12 +52,6 @@ def build(plan: layout.Layout, target: str) -> None:
     run(["rustup", "target", "add", "--toolchain", toolchain.channel, target])
 
     lock(plan, toolchain.channel)
-    environment = {
-        "SOURCE_DATE_EPOCH": str(plan.source_date_epoch()),
-        "CARGO_INCREMENTAL": "0",
-        "CARGO_TARGET_DIR": str(plan.cargo_target),
-        "RUSTFLAGS": rust_build.remap_flags(source),
-    }
     run(
         [
             "cargo",
@@ -73,7 +67,7 @@ def build(plan: layout.Layout, target: str) -> None:
             rust_build.BINARY,
         ],
         cwd=source,
-        extra_env=environment,
+        extra_env=rust_build.build_environment(plan.source_date_epoch(), plan.cargo_target),
     )
     assemble(plan, target)
 

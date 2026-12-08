@@ -120,9 +120,14 @@ directories the build uses are inputs to it:
   Relax compiles in `env!("CARGO_MANIFEST_DIR")` as the last place it looks for
   `std`, and `--remap-path-prefix` does not reach that value, so the build
   directory ends up in the binary as a literal string.
-- `tools/lib/rust_build.py` remaps three directories out of the Rust build:
-  the source, the cargo home and the rustup home, so that a build under `/root`
-  and a build under `/home/runner` produce the same bytes.
+- `tools/lib/rust_build.py` gives cargo an empty `CARGO_ENCODED_RUSTFLAGS`,
+  so rustc gets no flags from the builder's environment or cargo configuration.
+  Relax's build scripts hash the flags into a source stamp the binary carries,
+  which is why a `--remap-path-prefix` flag cannot be used here: its value
+  names a directory under the builder's home, and a build under `/root` and a
+  build under `/home/runner` then differ in the stamp. The only directory the
+  binary names is the one under `build_root`, which is the same on every
+  machine, so there is nothing for such a flag to remap.
 
 Upstream commits no `Cargo.lock`. `tools/build_relax.py` generates one offline
 and refuses one that names a package with a `source`, because only a lock of
