@@ -1,0 +1,65 @@
+name: Build Relax
+description: Build relax from the pinned upstream commit and slice the build tree into release archives.
+
+inputs:
+  target:
+    description: The target triple to build for. Defaults to the runner's own.
+    required: false
+    default: ''
+  cache:
+    description: >-
+      Whether to read and write the build cache. Set it to 'false' to prove that
+      a release can be rebuilt from its recorded inputs alone.
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Install just
+      uses: taiki-e/install-action@v2
+      with:
+        tool: just
+
+    - name: Read the release identifier
+      id: release
+      shell: bash
+      run: echo "pkgver=$(cat pkgver)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the build
+      if: inputs.cache == 'true'
+      uses: actions/cache@v6
+      with:
+        # The build root holds the upstream checkout and the cargo target
+        # directory. `~/.cargo/registry` is left out because every package the
+        # build compiles is a path dependency, which `build_relax.py` checks,
+        # and `~/.rustup` because rustup refetches the pinned toolchain faster
+        # than the cache stores and restores it.
+        path: /var/tmp/makepad-relax-prebuilt
+        # The key carries pkgver but not pkgrel, so every build revision of one
+        # upstream commit reads the same cache. The run id makes each key new,
+        # so a run always restores the most recent match and always saves what
+        # it ends with.
+        key: build-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ steps.release.outputs.pkgver }}-${{ github.run_id }}
+        restore-keys: |
+          build-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ steps.release.outputs.pkgver }}-
+
+    - name: Fetch the Relax source
+      shell: bash
+      run: just source
+
+    - name: Build relax and assemble it with its std sources
+      shell: bash
+      run: just build-relax '${{ inputs.target }}'
+
+    - name: Slice the build tree into archives
+      shell: bash
+      run: just package '${{ inputs.target }}'
+
+    - name: Slice the build tree again and check nothing moved
+      shell: bash
+      run: just check-packaging '${{ inputs.target }}'
+
+    - name: Install the archives and run packages through them
+      shell: bash
+      run: just smoke-test
