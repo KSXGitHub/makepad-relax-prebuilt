@@ -160,6 +160,10 @@ produced by the rebuild and absent from the release. The
 same build and the same comparison with the cache switched off, and is started
 by hand rather than on a schedule.
 
+Before `20261202.dec2c5b-0` was tagged, its archive was built on a GitHub
+runner and on another Ubuntu 24.04 machine with a different home directory, and
+the two archives were byte for byte the same.
+
 ## Building it yourself
 
 This section is for somebody working on this repository.
